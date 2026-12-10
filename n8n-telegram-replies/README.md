@@ -1,5 +1,5 @@
 # Send the morning barn numbers by replying in Telegram (n8n)
-*From the AgriWorldX video "Reply in Telegram: send farm numbers to n8n". Every step was run on n8n Cloud in December 2026. Example farm, made-up numbers.*
+*From the AgriWorldX video "Send Daily Barn Numbers in Telegram, Get a Water Alert (n8n Tutorial)". Every step was run on n8n Cloud in December 2026. Example farm, made-up numbers.*
 
 **This is a helper, not an alarm system. Keep your barn alarms. The limits are examples: set real limits with your vet or nutritionist.**
 
