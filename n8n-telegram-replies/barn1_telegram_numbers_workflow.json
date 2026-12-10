@@ -1,0 +1,415 @@
+{
+  "name": "Barn 1 Telegram numbers",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        96
+      ],
+      "id": "e4e2cd49-41da-44ea-a930-49dc83931286",
+      "name": "Telegram message",
+      "webhookId": "e6d1a19f-122f-467c-a065-c4347a2e41ab"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "751dfcff-fa7a-4a6e-ac38-2e76c28df2af",
+              "leftValue": "={{ $json.message.chat.id }}",
+              "rightValue": "PASTE_YOUR_CHAT_ID",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {},
+        "looseTypeValidation": true
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        96
+      ],
+      "id": "f28224ce-f2f1-44a8-854c-d8649a03b9a4",
+      "name": "Only my barn chat"
+    },
+    {
+      "parameters": {
+        "jsCode": "// The worker sends 5 numbers: day water feed dead temp\n// Example: 27 1985 1180 9 24\nconst text = String($input.first().json.message.text || '').trim();\nconst nums = text.split(/[\\s,;]+/).filter(s => s !== '').map(Number);\n\n// Not 5 numbers? Then ask again (nothing is saved)\nif (nums.length !== 5 || nums.some(n => Number.isNaN(n))) {\n  return [{ json: { ok: false, text } }];\n}\n\nconst [day, water, feed, dead, temp] = nums;\nreturn [{ json: { ok: true, day, water, feed, dead, temp } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        80
+      ],
+      "id": "c080797a-db93-482b-98ae-33b1d0bbf7b9",
+      "name": "Read the 5 numbers"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7f984cbd-1273-4f78-9267-a9bf57ae6730",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        80
+      ],
+      "id": "18cacbca-dc9b-44c5-9d30-4cb6364025b2",
+      "name": "5 numbers?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram message').first().json.message.chat.id }}",
+        "text": "Please send 5 numbers: day water feed dead temp\nExample: 28 2050 1190 6 24",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        260
+      ],
+      "id": "bb501426-886d-4120-ad15-04f33c33e5b7",
+      "name": "Send help",
+      "webhookId": "4e0ebcc2-657f-4467-b128-58645b8d8a87"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "day": "={{ $json.day }}",
+            "water": "={{ $json.water }}",
+            "feed": "={{ $json.feed }}",
+            "dead": "={{ $json.dead }}",
+            "temp": "={{ $json.temp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "day",
+              "displayName": "day",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "water",
+              "displayName": "water",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "feed",
+              "displayName": "feed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dead",
+              "displayName": "dead",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "temp",
+              "displayName": "temp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "id": "35cfe114-fad8-471a-a4b8-cd52ed92d299",
+      "name": "Insert row"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ],
+      "id": "9d3aa8be-15cb-41e8-a4eb-83125b4365ad",
+      "name": "Get row(s)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Take all saved days and sort them: day 22, 23, 24 ...\nconst rows = $input.all()\n  .map(i => ({ day: Number(i.json.day), water: Number(i.json.water), dead: Number(i.json.dead) }))\n  .sort((a, b) => a.day - b.day);\n\n// 2. The checks need today + 3 earlier days\nif (rows.length < 4) {\n  const last = rows[rows.length - 1];\n  return [{ json: { day: last ? last.day : '', alert: false, note: 'need 3 earlier days before the checks can run' } }];\n}\n\n// 3. Today, yesterday, and the 3 days before today\nconst today = rows[rows.length - 1];\nconst yesterday = rows[rows.length - 2];\nconst prev3 = rows.slice(-4, -1);\nconst avgWater = prev3.reduce((s, r) => s + r.water, 0) / 3;\nconst avgDead = prev3.reduce((s, r) => s + r.dead, 0) / 3;\n\n// 4. Percent change (negative = less water)\nconst vsYesterday = (today.water / yesterday.water - 1) * 100;\nconst vsAverage = (today.water / avgWater - 1) * 100;\n\n// 5. The 3 example rules (set real limits with your vet)\nconst alerts = [];\nif (vsYesterday <= -10) alerts.push(`Water ${Math.abs(vsYesterday).toFixed(1)}% lower than yesterday (${yesterday.water} L)`);\nif (vsAverage <= -10) alerts.push(`Water ${Math.abs(vsAverage).toFixed(1)}% lower than the 3-day average`);\nif (today.dead > 2 * avgDead) alerts.push(`Deaths: ${today.dead} (more than 2x the 3-day average)`);\n\n// 6. One result for the next node\nreturn [{ json: { day: today.day, water: today.water, alert: alerts.length > 0, alertText: alerts.join('\\n'), note: alerts.length ? '' : 'no alerts' } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "id": "e79e6eef-6706-4992-9f14-872bc136ce47",
+      "name": "3 checks"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "239ece79-7d7d-445b-9b15-91cfff741fed",
+              "leftValue": "={{ $json.alert }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1540,
+        0
+      ],
+      "id": "22a1ee2a-70db-4da8-8315-719bca2c83e8",
+      "name": "Alert?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram message').first().json.message.chat.id }}",
+        "text": "=⚠️ Barn 1 – day {{ $json.day }} – alert\n{{ $json.alertText }}\nPlease check now: water meter reading · filter · pressure regulator · drinker lines · barn temperature · feed lines\nIf birds look unwell, talk to your vet.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        -96
+      ],
+      "id": "df12eb0e-3616-4a52-980d-18404a5c1cf8",
+      "name": "Send alert",
+      "webhookId": "ea01c0f8-1698-4594-a2b2-3bd4c34e8a69"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram message').first().json.message.chat.id }}",
+        "text": "=Saved ✅ Day {{ $json.day }}: {{ $json.note }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        96
+      ],
+      "id": "d45469c7-17c6-41c7-bca8-2b87ffd43fcd",
+      "name": "Send saved",
+      "webhookId": "42d67ffd-7fa8-4499-97fb-7fd90022dec1"
+    }
+  ],
+  "connections": {
+    "Telegram message": {
+      "main": [
+        [
+          {
+            "node": "Only my barn chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only my barn chat": {
+      "main": [
+        [
+          {
+            "node": "Read the 5 numbers",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Read the 5 numbers": {
+      "main": [
+        [
+          {
+            "node": "5 numbers?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5 numbers?": {
+      "main": [
+        [
+          {
+            "node": "Insert row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send help",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert row": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s)": {
+      "main": [
+        [
+          {
+            "node": "3 checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3 checks": {
+      "main": [
+        [
+          {
+            "node": "Alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert?": {
+      "main": [
+        [
+          {
+            "node": "Send alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {}
+}
