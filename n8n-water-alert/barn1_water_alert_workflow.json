@@ -1,0 +1,304 @@
+{
+  "name": "Barn 1 water alert",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Barn 1 – morning numbers",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "day",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "water",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "feed",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "dead",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "temp",
+              "fieldType": "number",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        0,
+        96
+      ],
+      "id": "2465e769-0eb8-454a-aa19-3c42c902fb7a",
+      "name": "On form submission",
+      "webhookId": "92a27c15-8610-46fd-83e2-550b3b403a19"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "day": "={{ $json.day }}",
+            "water": "={{ $json.water }}",
+            "feed": "={{ $json.feed }}",
+            "dead": "={{ $json.dead }}",
+            "temp": "={{ $json.temp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "day",
+              "displayName": "day",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "water",
+              "displayName": "water",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "feed",
+              "displayName": "feed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dead",
+              "displayName": "dead",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "temp",
+              "displayName": "temp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "id": "cd253c44-a2b1-4e58-94ce-4fb192d14257",
+      "name": "Insert row"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        96
+      ],
+      "id": "713d13cc-dc46-4fdf-9b10-cfebab97963e",
+      "name": "Get row(s)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Take all saved days and sort them: day 22, 23, 24 ...\nconst rows = $input.all()\n  .map(i => ({ day: Number(i.json.day), water: Number(i.json.water), dead: Number(i.json.dead) }))\n  .sort((a, b) => a.day - b.day);\n\n// 2. The checks need today + 3 earlier days\nif (rows.length < 4) {\n  const last = rows[rows.length - 1];\n  return [{ json: { day: last ? last.day : '', alert: false, note: 'need 3 earlier days before the checks can run' } }];\n}\n\n// 3. Today, yesterday, and the 3 days before today\nconst today = rows[rows.length - 1];\nconst yesterday = rows[rows.length - 2];\nconst prev3 = rows.slice(-4, -1);\nconst avgWater = prev3.reduce((s, r) => s + r.water, 0) / 3;\nconst avgDead = prev3.reduce((s, r) => s + r.dead, 0) / 3;\n\n// 4. Percent change (negative = less water)\nconst vsYesterday = (today.water / yesterday.water - 1) * 100;\nconst vsAverage = (today.water / avgWater - 1) * 100;\n\n// 5. The 3 example rules (set real limits with your vet)\nconst alerts = [];\nif (vsYesterday <= -10) alerts.push(`Water ${Math.abs(vsYesterday).toFixed(1)}% lower than yesterday (${yesterday.water} L)`);\nif (vsAverage <= -10) alerts.push(`Water ${Math.abs(vsAverage).toFixed(1)}% lower than the 3-day average`);\nif (today.dead > 2 * avgDead) alerts.push(`Deaths: ${today.dead} (more than 2x the 3-day average)`);\n\n// 6. One result for the next node\nreturn [{ json: { day: today.day, water: today.water, alert: alerts.length > 0, alertText: alerts.join('\\n'), note: alerts.length ? '' : 'no alerts' } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        96
+      ],
+      "id": "9547754e-6436-4845-8c08-e6afbef87089",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "239ece79-7d7d-445b-9b15-91cfff741fed",
+              "leftValue": "={{ $json.alert }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        96
+      ],
+      "id": "3392fb92-f5eb-45e9-9da3-58ee3bdb4827",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE_YOUR_CHAT_ID",
+        "text": "=⚠️ Barn 1 – day {{ $json.day }} – alert\n{{ $json.alertText }}\nPlease check now: water meter reading · filter · pressure regulator · drinker lines · barn temperature · feed lines\nIf birds look unwell, talk to your vet.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "3923ab00-947e-4a73-b5f9-ae22d7308c7d",
+      "name": "Send alert",
+      "webhookId": "2bf5aca6-725a-4982-9515-f7a7a76a27f9"
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE_YOUR_CHAT_ID",
+        "text": "=Saved ✅ Day {{ $json.day }}: {{ $json.note }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        192
+      ],
+      "id": "549ae731-5800-4dd7-b43d-8904a182a135",
+      "name": "Send saved",
+      "webhookId": "8839382a-17f8-4f17-b898-a661f5e247d4"
+    }
+  ],
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Insert row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert row": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s)": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "note": "AgriWorldX example workflow (Video 12). After import: pick your barn1_daily table in 'Insert row' and 'Get row(s)', choose your Telegram credential and paste your chat ID in both Telegram nodes. Example limits only - set real limits with your vet."
+  }
+}

@@ -1,0 +1,15 @@
+Example farm, made-up numbers. The limits in the code are examples: set your own with your vet.
+
+=== Telegram node "Send alert" (If = true) – Text ===
+⚠️ Barn 1 – day {{ $json.day }} – alert
+{{ $json.alertText }}
+Please check now: water meter reading · filter · pressure regulator · drinker lines · barn temperature · feed lines
+If birds look unwell, talk to your vet.
+
+=== Telegram node "Send saved" (If = false) – Text ===
+Saved ✅ Day {{ $json.day }}: {{ $json.note }}
+
+=== Telegram node in "Barn 1 morning reminder" – Text ===
+Good morning! Please enter today's Barn 1 numbers.
+
+Tip: in every Telegram node, Add Field → Append n8n Attribution → off.
