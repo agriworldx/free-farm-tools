@@ -1,0 +1,60 @@
+{
+  "name": "Barn 1 morning reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "efe090b0-87f9-4120-af2e-85449978d37f",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE_YOUR_CHAT_ID",
+        "text": "Good morning! Please reply with today's Barn 1 numbers:\nday water feed dead temp\nExample: 28 2050 1190 6 24\n\nOr use the form:\nPASTE_YOUR_FORM_LINK",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "50818bf7-b5ca-4062-a538-bcbad735ca22",
+      "name": "Send a text message",
+      "webhookId": "11f89d45-47ae-4f86-b8f8-330c20a8ac4b"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Vancouver"
+  }
+}
