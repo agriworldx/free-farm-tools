@@ -119,10 +119,21 @@
     },
     {
       "parameters": {
+        "operation": "upsert",
         "dataTableId": {
           "__rl": true,
           "value": "",
           "mode": "list"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "day",
+              "condition": "eq",
+              "keyValue": "={{ $json.day }}"
+            }
+          ]
         },
         "columns": {
           "mappingMode": "defineBelow",
@@ -198,7 +209,7 @@
         0
       ],
       "id": "35cfe114-fad8-471a-a4b8-cd52ed92d299",
-      "name": "Insert row"
+      "name": "Insert or update row"
     },
     {
       "parameters": {
@@ -221,7 +232,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 1. Take all saved days and sort them: day 22, 23, 24 ...\nconst rows = $input.all()\n  .map(i => ({ day: Number(i.json.day), water: Number(i.json.water), dead: Number(i.json.dead) }))\n  .sort((a, b) => a.day - b.day);\n\n// 2. The checks need today + 3 earlier days\nif (rows.length < 4) {\n  const last = rows[rows.length - 1];\n  return [{ json: { day: last ? last.day : '', alert: false, note: 'need 3 earlier days before the checks can run' } }];\n}\n\n// 3. Today, yesterday, and the 3 days before today\nconst today = rows[rows.length - 1];\nconst yesterday = rows[rows.length - 2];\nconst prev3 = rows.slice(-4, -1);\nconst avgWater = prev3.reduce((s, r) => s + r.water, 0) / 3;\nconst avgDead = prev3.reduce((s, r) => s + r.dead, 0) / 3;\n\n// 4. Percent change (negative = less water)\nconst vsYesterday = (today.water / yesterday.water - 1) * 100;\nconst vsAverage = (today.water / avgWater - 1) * 100;\n\n// 5. The 3 example rules (set real limits with your vet)\nconst alerts = [];\nif (vsYesterday <= -10) alerts.push(`Water ${Math.abs(vsYesterday).toFixed(1)}% lower than yesterday (${yesterday.water} L)`);\nif (vsAverage <= -10) alerts.push(`Water ${Math.abs(vsAverage).toFixed(1)}% lower than the 3-day average`);\nif (today.dead > 2 * avgDead) alerts.push(`Deaths: ${today.dead} (more than 2x the 3-day average)`);\n\n// 6. One result for the next node\nreturn [{ json: { day: today.day, water: today.water, alert: alerts.length > 0, alertText: alerts.join('\\n'), note: alerts.length ? '' : 'no alerts' } }];\n"
+        "jsCode": "// 1. The day that was just sent (from \"Read the 5 numbers\")\nconst sent = $('Read the 5 numbers').first().json;\n\n// 2. All saved days, one row per day (if a day was saved twice, the newest row counts)\nconst byDay = {};\nfor (const i of $input.all()) {\n  const r = { day: Number(i.json.day), water: Number(i.json.water), dead: Number(i.json.dead) };\n  byDay[r.day] = r;\n}\n\n// 3. The checks need the day you sent + the 3 days before it\nconst today = byDay[sent.day];\nconst yesterday = byDay[sent.day - 1];\nconst prev3 = [sent.day - 3, sent.day - 2, sent.day - 1].map(d => byDay[d]).filter(Boolean);\nif (!today || !yesterday || prev3.length < 3) {\n  return [{ json: { day: sent.day, alert: false, note: 'no checks yet (they need the 3 days before this one)' } }];\n}\nconst avgWater = prev3.reduce((s, r) => s + r.water, 0) / 3;\nconst avgDead = prev3.reduce((s, r) => s + r.dead, 0) / 3;\n\n// 4. Percent change (negative = less water)\nconst vsYesterday = (today.water / yesterday.water - 1) * 100;\nconst vsAverage = (today.water / avgWater - 1) * 100;\n\n// 5. The 3 example rules (set real limits with your vet)\nconst alerts = [];\nif (vsYesterday <= -10) alerts.push(`Water ${Math.abs(vsYesterday).toFixed(1)}% lower than yesterday (${yesterday.water} L)`);\nif (vsAverage <= -10) alerts.push(`Water ${Math.abs(vsAverage).toFixed(1)}% lower than the 3-day average`);\nif (today.dead > 2 * avgDead) alerts.push(`Deaths: ${today.dead} (more than 2x the 3-day average)`);\n\n// 6. One result for the next node\nreturn [{ json: { day: today.day, water: today.water, alert: alerts.length > 0, alertText: alerts.join('\\n'), note: alerts.length ? '' : 'no alerts' } }];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -342,7 +353,7 @@
       "main": [
         [
           {
-            "node": "Insert row",
+            "node": "Insert or update row",
             "type": "main",
             "index": 0
           }
@@ -350,17 +361,6 @@
         [
           {
             "node": "Send help",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Insert row": {
-      "main": [
-        [
-          {
-            "node": "Get row(s)",
             "type": "main",
             "index": 0
           }
@@ -401,6 +401,17 @@
         [
           {
             "node": "Send saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert or update row": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)",
             "type": "main",
             "index": 0
           }
