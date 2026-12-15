@@ -1,0 +1,646 @@
+{
+  "name": "Barn 1 daily flock records",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Barn 1 – daily check",
+        "formDescription": "Example farm. PM check: add today's min and max from the barn controller, and the water meter reading.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Check",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "AM"
+                  },
+                  {
+                    "option": "PM"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Mortality",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Culls",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Temp min °C",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Temp max °C",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Humidity min %",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Humidity max %",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Water meter reading",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Alarm",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "No"
+                  },
+                  {
+                    "option": "Yes"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Reason (what happened)",
+              "fieldType": "text"
+            },
+            {
+              "fieldLabel": "Action taken",
+              "fieldType": "text"
+            },
+            {
+              "fieldLabel": "Daily checks done",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Yes"
+                  },
+                  {
+                    "option": "No"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Initials",
+              "fieldType": "text",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        0,
+        0
+      ],
+      "id": "4a0682b7-6292-452b-8c36-e0790ab2fd25",
+      "name": "Daily check form",
+      "webhookId": "08a70236-f565-410e-bc63-18024d8ddc98"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "id": "07e87738-b2f2-4976-b2c6-490b2a9e27ae",
+      "name": "Flock records",
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "id": "5e708b4f-e923-4dfe-aff5-8fa22efe920f",
+      "name": "Limits",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Change these for each flock (example values)\nconst PLACEMENT_DATE = '2026-11-12';   // the day the chicks were placed\nconst BIRDS_PLACED = 10000;\n\nconst f = $('Daily check form').first().json;\nconst num = v => (v === '' || v === undefined || v === null) ? null : Number(v);\nconst opt = v => (num(v) === null || num(v) === 0) ? null : num(v);   // empty boxes arrive as 0\n\n// 1. Today's date and the flock age (age 1 = the first 24 hours after placement)\nconst date = $now.toFormat('yyyy-MM-dd');\nconst age = Math.round($now.startOf('day').diff(DateTime.fromISO(PLACEMENT_DATE), 'days').days);\n\n// 2. Earlier checks of this flock\nconst rows = $('Flock records').all().map(i => i.json).filter(r => r.date)\n  .sort((a, b) => (a.date + a.check).localeCompare(b.date + b.check));\nconst deadBefore = rows.filter(r => r.date < date).reduce((s, r) => s + Number(r.mortality) + Number(r.culls), 0);\nconst deadToday = rows.filter(r => r.date === date).reduce((s, r) => s + Number(r.mortality) + Number(r.culls), 0);\nconst mortality = num(f['Mortality']), culls = num(f['Culls']);\nconst alive = BIRDS_PLACED - deadBefore;                      // birds alive this morning\nconst mortPct = (deadToday + mortality + culls) / alive * 100; // today's mortality + culls, %\n\n// 3. Water: litres since the last meter reading\nconst meter = opt(f['Water meter reading']);\nconst lastMeter = rows.filter(r => Number(r.water_meter) > 0).pop();\nconst waterL = (meter !== null && lastMeter) ? meter - Number(lastMeter.water_meter) : null;\n\n// 4. Your SOP limits for this age (from the barn1_limits table)\nconst L = $('Limits').all().map(i => i.json).find(l => age >= l.from_day && age <= l.to_day);\nconst t = { tmin: opt(f['Temp min °C']), tmax: opt(f['Temp max °C']), hmin: opt(f['Humidity min %']), hmax: opt(f['Humidity max %']) };\nconst devs = [];\nif (L) {\n  if (t.tmin !== null && t.tmin < L.temp_min) devs.push(`Temperature min ${t.tmin} °C is below your limit ${L.temp_min} °C`);\n  if (t.tmax !== null && t.tmax > L.temp_max) devs.push(`Temperature max ${t.tmax} °C is above your limit ${L.temp_max} °C`);\n  if (t.hmin !== null && t.hmin < L.hum_min) devs.push(`Humidity min ${t.hmin}% is below your limit ${L.hum_min}%`);\n  if (t.hmax !== null && t.hmax > L.hum_max) devs.push(`Humidity max ${t.hmax}% is above your limit ${L.hum_max}%`);\n  if (mortPct > L.mort_pct_max) devs.push(`Mortality + culls today ${mortPct.toFixed(2)}% is above your limit ${L.mort_pct_max}%`);\n}\nif (f['Alarm'] === 'Yes') devs.push('Alarm');\n\n// 5. The Telegram message (only sent when something is outside your limits)\nconst check = f['Check'], note = f['Reason (what happened)'] || '', action = f['Action taken'] || '';\nconst msg = [`⚠️ Barn 1 – day ${age} ${check} check – outside your limits`, ...devs.map(d => '• ' + d), '',\n  `Reason: ${note || 'MISSING'}`, `Action taken: ${action || 'MISSING'}`,\n  (note && action) ? '✅ Saved in the deviation record.' : 'Saved in the deviation record. Please add what happened and what was done.'].join('\\n');\n\n// 6. The record (one row in barn1_flock_records)\nreturn [{ json: {\n  date, age, check, mortality, culls,\n  temp_min: t.tmin, temp_max: t.tmax, hum_min: t.hmin, hum_max: t.hmax,\n  water_meter: meter, water_l: waterL,\n  alarm: f['Alarm'], note, action,\n  checks_done: f['Daily checks done'], initials: f['Initials'],\n  deviations: devs.length, devs, msg, mort_pct: Number(mortPct.toFixed(2)),\n} }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "id": "ca4d0f0c-b18c-4a16-aa87-983cf06e9b75",
+      "name": "Check the record"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $json.date }}",
+            "age": "={{ $json.age }}",
+            "check": "={{ $json.check }}",
+            "mortality": "={{ $json.mortality }}",
+            "culls": "={{ $json.culls }}",
+            "temp_min": "={{ $json.temp_min }}",
+            "temp_max": "={{ $json.temp_max }}",
+            "hum_min": "={{ $json.hum_min }}",
+            "hum_max": "={{ $json.hum_max }}",
+            "water_meter": "={{ $json.water_meter }}",
+            "water_l": "={{ $json.water_l }}",
+            "alarm": "={{ $json.alarm }}",
+            "note": "={{ $json.note }}",
+            "action": "={{ $json.action }}",
+            "checks_done": "={{ $json.checks_done }}",
+            "initials": "={{ $json.initials }}",
+            "deviations": "={{ $json.deviations }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "age",
+              "displayName": "age",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "check",
+              "displayName": "check",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "mortality",
+              "displayName": "mortality",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "culls",
+              "displayName": "culls",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "temp_min",
+              "displayName": "temp_min",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "temp_max",
+              "displayName": "temp_max",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "hum_min",
+              "displayName": "hum_min",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "hum_max",
+              "displayName": "hum_max",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "water_meter",
+              "displayName": "water_meter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "water_l",
+              "displayName": "water_l",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "alarm",
+              "displayName": "alarm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "note",
+              "displayName": "note",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checks_done",
+              "displayName": "checks_done",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "initials",
+              "displayName": "initials",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "deviations",
+              "displayName": "deviations",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "id": "2a89cdc6-8a51-446d-9116-0e54b547a018",
+      "name": "Save the record"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6a80c0d7-7be8-4b03-af98-5c4f6126d977",
+              "leftValue": "={{ $('Check the record').first().json.deviations }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "id": "f55fce5f-6cee-4b53-97b7-8d414a00cffb",
+      "name": "Outside limits?"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One row in barn1_deviations for each thing outside your limits\nconst r = $('Check the record').first().json;\nreturn r.devs.map(what => ({ json: {\n  date: r.date, age: r.age, check: r.check, what,\n  reason: r.note, action: r.action, initials: r.initials,\n} }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -100
+      ],
+      "id": "900669c1-a8a3-429f-9c4e-dbe5ba3b5132",
+      "name": "Deviation rows"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $json.date }}",
+            "age": "={{ $json.age }}",
+            "check": "={{ $json.check }}",
+            "what": "={{ $json.what }}",
+            "reason": "={{ $json.reason }}",
+            "action": "={{ $json.action }}",
+            "initials": "={{ $json.initials }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "age",
+              "displayName": "age",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "check",
+              "displayName": "check",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "what",
+              "displayName": "what",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "initials",
+              "displayName": "initials",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        -100
+      ],
+      "id": "289a648a-3a99-4533-b37b-148ededa9559",
+      "name": "Save deviation"
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE_YOUR_CHAT_ID",
+        "text": "={{ $('Check the record').first().json.msg }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        -100
+      ],
+      "id": "f631c097-59f7-4f03-8707-c8fa80fd0639",
+      "name": "Tell the owner",
+      "webhookId": "fbc4f471-3efe-4ad4-8cd1-881c71b474a2",
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Daily check form": {
+      "main": [
+        [
+          {
+            "node": "Flock records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flock records": {
+      "main": [
+        [
+          {
+            "node": "Limits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limits": {
+      "main": [
+        [
+          {
+            "node": "Check the record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the record": {
+      "main": [
+        [
+          {
+            "node": "Save the record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the record": {
+      "main": [
+        [
+          {
+            "node": "Outside limits?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outside limits?": {
+      "main": [
+        [
+          {
+            "node": "Deviation rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deviation rows": {
+      "main": [
+        [
+          {
+            "node": "Save deviation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save deviation": {
+      "main": [
+        [
+          {
+            "node": "Tell the owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {}
+}

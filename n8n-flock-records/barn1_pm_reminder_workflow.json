@@ -1,0 +1,114 @@
+{
+  "name": "Barn 1 PM check reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 19
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1b75eb51-850e-4ea9-a924-63e1db4841ff",
+      "name": "Every day 7 PM"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "id": "f311d6fb-716d-49a1-9469-d10948d0290d",
+      "name": "Flock records",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Runs at 7 PM: which checks are missing today?\nconst today = $now.toFormat('yyyy-MM-dd');\nconst done = $('Flock records').all().map(i => i.json).filter(r => r.date === today).map(r => r.check);\nconst missing = ['AM', 'PM'].filter(c => !done.includes(c));\nif (missing.length === 0) return [];   // both checks recorded: no message\nreturn [{ json: { text: `🕖 Barn 1: today's ${missing.join(' and ')} check${missing.length > 1 ? 's are' : ' is'} not recorded yet.\\nPlease fill in the daily check form.` } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "579797a1-8c16-45d8-bc4b-c0e2a43eca48",
+      "name": "Which checks are missing?"
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE_YOUR_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        0
+      ],
+      "id": "d2dd46df-408d-4d3a-8b8b-1e869d7616e8",
+      "name": "Send reminder",
+      "webhookId": "4c4e7562-f910-4fc6-bb9d-6a6d6f181407"
+    }
+  ],
+  "connections": {
+    "Every day 7 PM": {
+      "main": [
+        [
+          {
+            "node": "Flock records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flock records": {
+      "main": [
+        [
+          {
+            "node": "Which checks are missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which checks are missing?": {
+      "main": [
+        [
+          {
+            "node": "Send reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {}
+}

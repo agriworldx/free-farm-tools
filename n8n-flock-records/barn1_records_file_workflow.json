@@ -1,0 +1,267 @@
+{
+  "name": "Barn 1 records file",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Barn 1 – send me the flock records",
+        "formDescription": "The bot sends two spreadsheet files (CSV) to Telegram: the daily records and the deviation record.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Which days",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Whole flock"
+                  },
+                  {
+                    "option": "Last 7 days"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9c42035f-64ec-483a-8987-debb0f9ec3dc",
+      "name": "Records file form",
+      "webhookId": "24495fbc-a0af-4edb-9c86-04c748bd9d99"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "id": "af3da2f9-c939-4c14-bd69-cdf384722275",
+      "name": "Flock records",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "id": "fda5ce83-eff1-4442-8b7e-11481d96d78f",
+      "name": "Deviations",
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One line per day, in the order of the flock record form\nconst which = $('Records file form').first().json['Which days'];\nconst rows = $('Flock records').all().map(i => i.json).filter(r => r.date);\nif (rows.length === 0) return [{ json: { 'Date': '', 'Note': 'No records yet' } }];\n\n// Every day from the first record to today, so a day with no checks shows MISSING\nconst first = rows.reduce((a, r) => (r.date < a.date ? r : a));\nconst start = DateTime.fromISO(first.date);\nconst dates = [];\nfor (let d = start; d <= $now.startOf('day'); d = d.plus({ days: 1 })) dates.push(d.toFormat('yyyy-MM-dd'));\nconst keep = which === 'Last 7 days' ? dates.slice(-7) : dates;\n\nconst v = x => (x === null || x === undefined || x === '') ? '' : x;\nreturn keep.map(d => {\n  const day = rows.filter(r => r.date === d);\n  const am = day.find(r => r.check === 'AM'), pm = day.find(r => r.check === 'PM');\n  const sum = k => day.reduce((s, r) => s + Number(r[k] || 0), 0);\n  const age = Number(first.age) + Math.round(DateTime.fromISO(d).diff(start, 'days').days);\n  return { json: {\n    'Age': age, 'Date': d,\n    'Mortality': day.length ? sum('mortality') : '', 'Culls': day.length ? sum('culls') : '',\n    'Temp min °C': v(pm && pm.temp_min), 'Temp max °C': v(pm && pm.temp_max),\n    'Humidity min %': v(pm && pm.hum_min), 'Humidity max %': v(pm && pm.hum_max),\n    'Water meter reading': v(pm && pm.water_meter), 'Water (L)': v(pm && pm.water_l),\n    'Alarms': day.length ? (day.some(r => r.alarm === 'Yes') ? 'Yes' : 'No') : '',\n    'Deviations': day.length ? sum('deviations') : '',\n    'AM check': am ? `Yes (${am.initials})` : 'MISSING',\n    'PM check': pm ? `Yes (${pm.initials})` : 'MISSING',\n  } };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -100
+      ],
+      "id": "a4ed3d80-d05f-4f3d-86c2-24b721c46769",
+      "name": "Daily table"
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {
+          "fileName": "barn1_daily_records.csv"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -100
+      ],
+      "id": "aba61a81-428e-4a90-a507-19b40382e3f7",
+      "name": "Daily records file"
+    },
+    {
+      "parameters": {
+        "operation": "sendDocument",
+        "chatId": "PASTE_YOUR_CHAT_ID",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "Barn 1 – daily flock records (example farm)"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        -100
+      ],
+      "id": "1ea26616-dce6-459b-8db9-65d39d4c955c",
+      "name": "Send daily records",
+      "webhookId": "58937615-a4cb-4ac2-a297-798bf588c4af"
+    },
+    {
+      "parameters": {
+        "jsCode": "// The deviation chart: date, what happened, reason, action taken\nconst which = $('Records file form').first().json['Which days'];\nconst from = which === 'Last 7 days' ? $now.startOf('day').minus({ days: 6 }).toFormat('yyyy-MM-dd') : '';\nconst rows = $('Deviations').all().map(i => i.json).filter(r => r.date && r.date >= from)\n  .sort((a, b) => (a.date + a.check).localeCompare(b.date + b.check));\nif (rows.length === 0) return [{ json: { 'Date': '', 'Age': '', 'Deviation': 'No deviations recorded', 'Reason': '', 'Action taken': '', 'Initials': '' } }];\nreturn rows.map(r => ({ json: {\n  'Date': r.date, 'Age': r.age, 'Deviation': r.what,\n  'Reason': r.reason || 'MISSING', 'Action taken': r.action || 'MISSING', 'Initials': r.initials,\n} }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        120
+      ],
+      "id": "a7603b2b-19fd-43bc-8b98-7ba8595849e9",
+      "name": "Deviation list"
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {
+          "fileName": "barn1_deviations.csv"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        120
+      ],
+      "id": "4de79ce8-e57b-456a-99e6-e7b512ea03e6",
+      "name": "Deviations file"
+    },
+    {
+      "parameters": {
+        "operation": "sendDocument",
+        "chatId": "PASTE_YOUR_CHAT_ID",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "Barn 1 – deviation record (example farm)"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        120
+      ],
+      "id": "b1a47a4a-4e6a-4c78-a176-e34ea00bad6c",
+      "name": "Send deviations",
+      "webhookId": "886450c5-142b-4d51-b24d-624a236ab709"
+    }
+  ],
+  "connections": {
+    "Records file form": {
+      "main": [
+        [
+          {
+            "node": "Flock records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flock records": {
+      "main": [
+        [
+          {
+            "node": "Deviations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deviations": {
+      "main": [
+        [
+          {
+            "node": "Daily table",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Deviation list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily table": {
+      "main": [
+        [
+          {
+            "node": "Daily records file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily records file": {
+      "main": [
+        [
+          {
+            "node": "Send daily records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deviation list": {
+      "main": [
+        [
+          {
+            "node": "Deviations file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deviations file": {
+      "main": [
+        [
+          {
+            "node": "Send deviations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {}
+}
