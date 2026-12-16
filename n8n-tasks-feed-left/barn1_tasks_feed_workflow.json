@@ -1,0 +1,177 @@
+{
+  "name": "Barn 1 tasks + feed left",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "0bb5c20c-7b63-4941-a910-8a96362887b9",
+      "name": "Every day 7:30"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "id": "1c74342d-0940-4fc8-8ee8-d8a92b45c98d",
+      "name": "Tasks",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "id": "ac4b1aa1-efda-499a-8511-e26a8c1f2245",
+      "name": "Feed bins",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "id": "1d27c1f9-5ffb-4baa-8fe5-18cccddb873f",
+      "name": "Daily records",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Change these to fit your farm (example values)\nconst DELIVERY_DAYS = 2;  // days from ordering feed to delivery\nconst SAFETY_DAYS = 2;    // extra days, just in case\n\n// 1. Tasks for today and tomorrow (dates like 2026-12-11)\nconst today = $now.toFormat('yyyy-MM-dd');\nconst tomorrow = $now.plus({ days: 1 }).toFormat('yyyy-MM-dd');\nconst tasks = $('Tasks').all().map(i => i.json);\nconst on = d => tasks.filter(t => String(t.date).slice(0, 10) === d).map(t => t.task);\nconst list = arr => arr.length ? arr.join('; ') : 'nothing planned';\n\n// 2. Feed left = last bin check minus the feed used since then\nconst check = $('Feed bins').all().map(i => i.json)\n  .map(r => ({ day: Number(r.day), kg: Number(r.kg_in_bins) }))\n  .sort((a, b) => a.day - b.day).pop();\nconst byDay = {};                                   // one row per day (the last one saved)\nfor (const i of $('Daily records').all()) byDay[Number(i.json.day)] = Number(i.json.feed);\nconst days = Object.keys(byDay).map(Number).sort((a, b) => a - b)\n  .map(d => ({ day: d, feed: byDay[d] }));\nconst used = days.filter(r => r.day > check.day).reduce((s, r) => s + r.feed, 0);\nconst kgLeft = check.kg - used;\nconst last3 = days.slice(-3);                       // average of the last 3 days\nconst perDay = last3.reduce((s, r) => s + r.feed, 0) / last3.length;\nconst daysLeft = kgLeft / perDay;\nconst lastDay = days[days.length - 1].day;\nconst warn = daysLeft <= DELIVERY_DAYS + SAFETY_DAYS;\n\n// 3. The message\nconst n = x => Math.round(x).toLocaleString('en-US');\nconst lines = [\n  `🗓 Barn 1 – ${$now.toFormat('ccc LLL d')}`,\n  `Today: ${list(on(today))}`,\n  `Tomorrow: ${list(on(tomorrow))}`,\n  `🌾 Feed left after day ${lastDay}: about ${n(kgLeft)} kg = ${daysLeft.toFixed(1)} days (at ${n(perDay)} kg/day)`,\n  warn ? `⚠️ Time to order feed: delivery takes ${DELIVERY_DAYS} days + ${SAFETY_DAYS} safety days.`\n       : '✅ Feed is OK for now.',\n];\nreturn [{ json: { text: lines.join('\\n') } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "id": "bdf497c4-737f-4df3-a0c5-26cd545e2d6c",
+      "name": "Morning plan"
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE_YOUR_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ],
+      "id": "26368671-d817-4241-b107-2e796501b4ed",
+      "name": "Send plan",
+      "webhookId": "ee1ad915-ce2c-4f34-ab18-c24aa9dd6de7"
+    }
+  ],
+  "connections": {
+    "Every day 7:30": {
+      "main": [
+        [
+          {
+            "node": "Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tasks": {
+      "main": [
+        [
+          {
+            "node": "Feed bins",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Feed bins": {
+      "main": [
+        [
+          {
+            "node": "Daily records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily records": {
+      "main": [
+        [
+          {
+            "node": "Morning plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Morning plan": {
+      "main": [
+        [
+          {
+            "node": "Send plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {}
+}
