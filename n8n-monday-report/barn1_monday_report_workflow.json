@@ -1,0 +1,148 @@
+{
+ "name": "Barn 1 Monday report",
+ "nodes": [
+  {
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "weeks",
+       "triggerAtDay": [
+        1
+       ],
+       "triggerAtHour": 7
+      }
+     ]
+    }
+   },
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    0,
+    0
+   ],
+   "id": "1376ef72-c994-4835-a502-1fc992ad2b98",
+   "name": "Every Monday 7:00"
+  },
+  {
+   "parameters": {
+    "operation": "get",
+    "dataTableId": {
+     "__rl": true,
+     "value": "",
+     "mode": "list"
+    },
+    "returnAll": true
+   },
+   "type": "n8n-nodes-base.dataTable",
+   "typeVersion": 1.1,
+   "position": [
+    224,
+    0
+   ],
+   "id": "4150d322-b6d5-48a3-beeb-9310b587f577",
+   "name": "Daily records"
+  },
+  {
+   "parameters": {
+    "operation": "get",
+    "dataTableId": {
+     "__rl": true,
+     "value": "",
+     "mode": "list"
+    },
+    "returnAll": true
+   },
+   "type": "n8n-nodes-base.dataTable",
+   "typeVersion": 1.1,
+   "position": [
+    448,
+    0
+   ],
+   "id": "c597abdb-f0b1-48d7-a039-73853748cb14",
+   "name": "Weekly weights",
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "jsCode": "// 1. Daily records: take the last 7 days\nconst days = $('Daily records').all().map(i => i.json)\n  .map(r => ({ day: Number(r.day), water: Number(r.water), feed: Number(r.feed), dead: Number(r.dead) }))\n  .sort((a, b) => a.day - b.day);\nconst week = days.slice(-7);\nconst sum = k => week.reduce((s, r) => s + r[k], 0);\nconst water = sum('water'), feed = sum('feed'), dead = sum('dead');\n\n// 2. Weekly weighing: take the latest one\nconst w = $('Weekly weights').all().map(i => i.json)\n  .map(r => ({ day: Number(r.day), alive: Number(r.alive), avg: Number(r.avg_g), target: Number(r.target_g), feedTotal: Number(r.feed_total_kg) }))\n  .sort((a, b) => a.day - b.day).pop();\nconst gap = (w.avg / w.target - 1) * 100;          // % vs breed target\nconst fcr = w.feedTotal * 1000 / (w.alive * w.avg); // FCR so far\nconst behind = gap <= -5;                           // example limit: 5% behind\n\n// 3. The message\nconst n = x => x.toLocaleString('en-US');\nconst lines = [\n  '📊 Barn 1 – Monday report',\n  `Last 7 days (day ${week[0].day}–${week[week.length - 1].day}): water ${n(water)} L · feed ${n(feed)} kg · water:feed ${(water / feed).toFixed(2)} · deaths ${dead}`,\n  `Weighing day ${w.day}: ${n(w.avg)} g vs target ${n(w.target)} g (${gap.toFixed(1)}%)${behind ? ' ⚠️ more than 5% behind' : ''}`,\n  `FCR so far: ${fcr.toFixed(2)}`,\n];\nif (behind) lines.push('Behind target: check feed, water and barn temperature. If it stays behind, talk to your vet or nutritionist.');\nreturn [{ json: { text: lines.join('\\n') } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    656,
+    0
+   ],
+   "id": "d42e5e2d-a6fe-4414-bd53-b24e528b8091",
+   "name": "Weekly summary"
+  },
+  {
+   "parameters": {
+    "chatId": "PASTE_YOUR_CHAT_ID",
+    "text": "={{ $json.text }}",
+    "additionalFields": {
+     "appendAttribution": false
+    }
+   },
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    880,
+    0
+   ],
+   "id": "6ea537e5-68d3-47b1-aa2c-43d4a6dcd178",
+   "name": "Send report",
+   "webhookId": "1bd700fa-a19b-4418-a989-fab30150f580"
+  }
+ ],
+ "connections": {
+  "Every Monday 7:00": {
+   "main": [
+    [
+     {
+      "node": "Daily records",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Daily records": {
+   "main": [
+    [
+     {
+      "node": "Weekly weights",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Weekly weights": {
+   "main": [
+    [
+     {
+      "node": "Weekly summary",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Weekly summary": {
+   "main": [
+    [
+     {
+      "node": "Send report",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ },
+ "meta": {}
+}
